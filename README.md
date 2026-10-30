@@ -66,7 +66,6 @@ OnioRakshak/
 |---|---|
 | Maharshi Valmik Tuwar | Frontend |
 | Mahima Mahesh Vahadne | ML |
-| Ayush Sumesh Vellangara | Backend & Database |
 | Uday Annasaheb Thete | Team Lead — Embedded & Hardware |
 
 **Project Guide:** Prof. V. N. Nirgude
