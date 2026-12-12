@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LANGS, T } from './i18n.js'
 import Landing from './Landing.jsx'
 import Dash from './Dash.jsx'
@@ -10,6 +10,7 @@ import { call } from './api.js'
 import { getSession, setSession, clearSession, announce, onOtherTab } from './auth.js'
 import { ToastHost, toast } from './toast.jsx'
 import { SessionGuard, ErrorBoundary } from './Session.jsx'
+import { useConn, ConnPill, ConnBanner } from './Conn.jsx'
 import { Logo, Splash } from './Brand.jsx'
 import { X, Y, Z } from './extras.js'
 
@@ -20,12 +21,13 @@ const path = () => (location.hash.replace('#/', '') || 'home').split('?')[0]
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('lang') || 'en')
   const [route, setRoute] = useState(path())
-  const [up, setUp] = useState(null)
+  const conn = useConn()
   const [boot, setBoot] = useState(true)
   const [scrolled, setScrolled] = useState(false)
   const [user, setUser] = useState(getSession())
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
   const [notice, setNotice] = useState('')
+  const prevUp = useRef(null)
   const w = tr(lang)
   const t = {  shelf: tr(lang)('Shelf life'), ...X.en, ...Y.en, ...Z.en, ...X[lang], ...Y[lang], ...Z[lang], ...T[lang] }
 
@@ -39,10 +41,10 @@ export default function App() {
   useEffect(() => { document.documentElement.classList.toggle('ready', !boot) }, [boot])
   useEffect(() => { document.title = (t[route] ? t[route] + ' · ' : '') + 'OnioRakshak' }, [route, lang]) // eslint-disable-line
   useEffect(() => { localStorage.setItem('theme', theme); document.documentElement.dataset.theme = theme }, [theme])
-  useEffect(() => {
-    // Any answer below 500 means the API answered; the Vite proxy returns 5xx when it is down.
-    fetch(`${API}/health`).then((r) => setUp(r.status < 500)).catch(() => setUp(false))
-  }, [])
+  useEffect(() => {   // tell the person when the server comes back after an outage
+    if (prevUp.current === 'down' && conn.level && conn.level !== 'down') toast.success(w('Back online.'))
+    if (conn.level) prevUp.current = conn.level
+  }, [conn.level]) // eslint-disable-line
 
   useEffect(() => {
     const f = () => setScrolled(scrollY > 12)
@@ -90,9 +92,7 @@ export default function App() {
           ))}
         </nav>
         <div className="tools">
-          <span className={'status ' + (up === null ? '' : up ? 'up' : 'down')} title={up ? t.up : t.down}>
-            <i />{up === null ? '' : up ? t.up : t.down}
-          </span>
+          <ConnPill conn={conn} t={t} w={w} />
           {user
             ? <span className="who">{user.name.split(' ')[0]}<button onClick={() => signOut('manual')}>{t.logout}</button></span>
             : <><a className="btn ghost sm" href="#/login">{t.login}</a><a className="btn solid sm" href="#/signup">{t.signup}</a></>}
@@ -107,6 +107,7 @@ export default function App() {
         </div>
       </header>
 
+      <ConnBanner conn={conn} w={w} />
       <main id="main" tabIndex={-1}>
         <ErrorBoundary key={route + lang} w={w}>
         {route === 'login' || route === 'signup' || (PAGES.includes(route) && !user)

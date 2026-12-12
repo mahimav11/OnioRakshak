@@ -67,6 +67,17 @@ def test_everything():
     otp._last.clear(); code = c.post("/auth/otp", json={"phone": "9876543210", "mode": "login"}).json()["demo_code"]
     assert c.post("/auth/verify", json={"phone": "9876543210", "mode": "login", "code": "000000" if code != "000000" else "111111"}).status_code == 400
     assert c.get("/chals").status_code == 401
+    # detailed health is public, reports db + ml separately, and is cached briefly
+    class _R: status_code = 200
+    real_get, main.httpx.get = main.httpx.get, lambda *a, **k: _R()
+    try:
+        main._hc["v"] = None
+        h = c.get("/health/detail"); assert h.status_code == 200 and h.json()["db"] is True and h.json()["ml"] is True and h.json()["ok"] is True
+        main.httpx.get = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down"))
+        assert c.get("/health/detail").json()["ml"] is True            # still the cached answer
+        main._hc["v"] = None
+        assert c.get("/health/detail").json()["ml"] is False           # ML down is reported, API still 200
+    finally: main.httpx.get = real_get; main._hc["v"] = None
     # session: refresh swaps a valid token for a new one; bad/expired ones are refused; remember controls lifetime
     assert c.post("/auth/refresh").status_code == 401 and c.post("/auth/refresh", headers=H("junk")).status_code == 401
     r = c.post("/auth/refresh", headers=H(owner)); assert r.status_code == 200 and r.json()["token"] and r.json()["remember"] is False

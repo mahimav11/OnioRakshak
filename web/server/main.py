@@ -356,6 +356,23 @@ def health():
     except Exception: raise Err(503, "Database unreachable")
     return {"ok": True, "sms": "twilio" if otp.configured() else "dev" if os.getenv("DEMO_OTP") == "1" else "not configured"}
 
+_hc = {"t": 0.0, "v": None}
+@app.get("/health/detail")
+def health_detail():
+    """Public status for the header light: is the API up, and are the database and ML service reachable? No secrets.
+    Cached for 5 seconds so many open tabs cost almost nothing."""
+    if _hc["v"] and time.time() - _hc["t"] < 5: return _hc["v"]
+    def db():
+        try: sb.select("chals", select="id", limit=1); return True
+        except Exception: return False
+    def mlup():
+        try: return httpx.get(f"{ML}/meta", timeout=2).status_code < 500
+        except Exception: return False
+    a, b = pool.submit(db), pool.submit(mlup)
+    v = {"ok": True, "db": a.result(), "ml": b.result(), "sms": "twilio" if otp.configured() else "dev" if os.getenv("DEMO_OTP") == "1" else "none"}
+    _hc.update(t=time.time(), v=v)
+    return v
+
 @app.api_route("/{path:path}", methods=["GET", "POST"])
 async def ml(path: str, req: Request):
     if path not in ("meta", "predict/price", "predict/storage-health", "chat"): raise Err(404, "Not found")
