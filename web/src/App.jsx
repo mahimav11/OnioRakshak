@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { LANGS, T } from './i18n.js'
 import Landing from './Landing.jsx'
 import Dash from './Dash.jsx'
@@ -7,7 +7,9 @@ import { tr } from './words.js'
 import Chat, { ChatWidget } from './Chat.jsx'
 import Auth from './Auth.jsx'
 import { call } from './api.js'
-import { getSession, setSession, clearSession } from './auth.js'
+import { getSession, setSession, clearSession, announce, onOtherTab } from './auth.js'
+import { ToastHost, toast } from './toast.jsx'
+import { SessionGuard, ErrorBoundary } from './Session.jsx'
 import { Logo, Splash } from './Brand.jsx'
 import { X, Y, Z } from './extras.js'
 
@@ -23,6 +25,8 @@ export default function App() {
   const [scrolled, setScrolled] = useState(false)
   const [user, setUser] = useState(getSession())
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+  const [notice, setNotice] = useState('')
+  const w = tr(lang)
   const t = {  shelf: tr(lang)('Shelf life'), ...X.en, ...Y.en, ...Z.en, ...X[lang], ...Y[lang], ...Z[lang], ...T[lang] }
 
   useEffect(() => {
@@ -55,6 +59,22 @@ export default function App() {
     return () => { clearTimeout(id); io.disconnect() }
   }, [route])
 
+  // One place that ends a session. why: 'manual' | 'idle' | 'expired' | 'other-tab'.
+  // The hash is left alone, so after signing in again the person lands back on the page they were using.
+  const signOut = useCallback((why = 'manual') => {
+    if (why === 'manual') call('/auth/logout', {}).catch(() => {})
+    clearSession(); if (why !== 'other-tab') announce('logout')
+    setUser(null)
+    if (why === 'manual') { setNotice(''); location.hash = '#/'; toast.success(w('Signed out. See you soon.')) }
+    else setNotice(why === 'idle' ? 'You were signed out after a period of inactivity.' : why === 'other-tab' ? 'You were signed out in another tab.' : 'Session expired. Please sign in again.')
+  }, [lang]) // eslint-disable-line
+  useEffect(() => {
+    const exp = () => signOut('expired')
+    addEventListener('or:expired', exp)
+    const off = onOtherTab((type) => { if (type === 'logout') signOut('other-tab'); else if (type === 'login') setUser(getSession()) })
+    return () => { removeEventListener('or:expired', exp); off() }
+  }, [signOut])
+
   const go = (r) => { location.hash = r === 'home' ? '#/' : `#/${r}` }
 
   return (
@@ -73,7 +93,7 @@ export default function App() {
             <i />{up === null ? '' : up ? t.up : t.down}
           </span>
           {user
-            ? <span className="who">{user.name.split(' ')[0]}<button onClick={() => { call('/auth/logout', {}).catch(() => {}); clearSession(); setUser(null); go('home') }}>{t.logout}</button></span>
+            ? <span className="who">{user.name.split(' ')[0]}<button onClick={() => signOut('manual')}>{t.logout}</button></span>
             : <><a className="btn ghost sm" href="#/login">{t.login}</a><a className="btn solid sm" href="#/signup">{t.signup}</a></>}
           <button className="theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" title="Toggle theme">{theme === 'dark'
             ? <svg viewBox="0 0 24 24" className="ti"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -87,9 +107,11 @@ export default function App() {
       </header>
 
       <main id="main" tabIndex={-1}>
+        <ErrorBoundary key={route + lang} w={w}>
         {route === 'login' || route === 'signup' || (PAGES.includes(route) && !user)
-          ? <Auth lang={lang} mode={route === 'signup' ? 'signup' : 'login'} go={go} onAuth={(u) => { setSession(u); setUser(u); go('storage') }} />
+          ? <Auth lang={lang} mode={route === 'signup' ? 'signup' : 'login'} go={go} notice={notice} onAuth={(u) => { setSession(u); announce('login'); setUser(u); setNotice(''); toast.success(w('Welcome back')); go(PAGES.includes(route) ? route : 'storage') }} />
           : route === 'price' ? <Price t={t} lang={lang} user={user} /> : PAGES.includes(route) ? <Dash page={route} user={user} lang={lang} /> : route === 'chat' ? <Chat t={t} lang={lang} /> : <Landing t={t} go={go} lang={lang} />}
+        </ErrorBoundary>
       </main>
       <footer className="foot">
         <div className="foot-top">
@@ -102,6 +124,8 @@ export default function App() {
         </div>
         <div className="wordmark" aria-hidden="true"><b>Onio</b>Rakshak</div>
       </footer>
+      {user && <SessionGuard user={user} w={w} onSignOut={signOut} onRenew={setUser} />}
+      <ToastHost dismiss={w('Dismiss')} />
       <button className={'totop' + (scrolled ? ' show' : '')} onClick={() => scrollTo({ top: 0 })} aria-label={t.top} title={t.top} tabIndex={scrolled ? 0 : -1}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" /></svg></button>
       {!['chat', 'login', 'signup'].includes(route) && <ChatWidget t={t} lang={lang} />}
     </>

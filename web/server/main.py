@@ -124,8 +124,22 @@ def verify(b: dict):
         rows = sb.select("profiles", phone=f"eq.{phone}", limit=1)
         if not rows: raise Err(400, "No account for this number. Sign up first.")
         p = rows[0]
-    token = jwt.encode({"sub": p["id"], "name": p["full_name"], "role": p["role"], "phone": phone, "exp": now() + timedelta(days=7)}, JWT_SECRET, algorithm="HS256")
-    return {**p, "name": p["full_name"], "token": token}
+    return session_for(p, phone, b.get("remember") is True)
+
+def session_for(p, phone, remember):
+    """Remembered devices stay signed in for 7 days, others for 12 hours."""
+    ttl = timedelta(days=7) if remember else timedelta(hours=12)
+    exp = now() + ttl
+    token = jwt.encode({"sub": p["id"], "name": p["full_name"], "role": p["role"], "phone": phone, "rem": remember, "exp": exp}, JWT_SECRET, algorithm="HS256")
+    return {**p, "name": p["full_name"], "token": token, "exp": int(exp.timestamp()), "remember": remember}
+
+@app.post("/auth/refresh")
+def refresh(authorization: str = Header(None)):
+    """Swap a still-valid token for a fresh one (the 'Stay signed in' button). Expired tokens are refused."""
+    u = user(authorization)
+    rows = sb.select("profiles", id=f"eq.{u['sub']}", limit=1)
+    if not rows: raise Err(401, "Please log in again.")
+    return session_for(rows[0], u.get("phone"), bool(u.get("rem")))
 
 @app.post("/auth/logout")
 def logout(): return {"ok": True}

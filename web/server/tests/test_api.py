@@ -1,5 +1,5 @@
 """Runs the whole API against an in-memory fake of Supabase (no network)."""
-import os, sys, uuid, re
+import os, sys, uuid, re, time
 from datetime import datetime, timezone, timedelta
 os.environ.update(DEMO_OTP="1", APP_JWT_SECRET="t", DEVICE_KEY="dev", SUPABASE_URL="http://x", TWILIO_VERIFY_SERVICE_SID="")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -27,6 +27,10 @@ def select(t, **p):
         k, _, d = p["order"].partition("."); rows.sort(key=lambda r: str(r.get(k)), reverse=d == "desc")
     return [dict(r) for r in rows[: int(p.get("limit", 10**9))]]
 def insert(t, row, upsert=None):
+    if t == "profiles" and not upsert and any(x["id"] == row.get("id") for x in tbl(t)):
+        raise sb.DBError(409, '{"code":"23505","message":"duplicate key value violates unique constraint \\"profiles_pkey\\""}')
+    if t == "device_settings" and any(x["chal_id"] == row.get("chal_id") for x in tbl(t)):
+        raise sb.DBError(409, '{"code":"23505","message":"device_settings_pkey"}')
     out = []
     for r in (row if isinstance(row, list) else [row]):
         if upsert:
@@ -37,12 +41,16 @@ def insert(t, row, upsert=None):
         n.setdefault("id", SEQ["n"] if t in ("device_commands", "sensor_readings", "curtain_readings") else str(uuid.uuid4()))
         n.setdefault("created_at", ts()); n.setdefault("recorded_at", n["created_at"]); n.setdefault("resolved_at", None)
         tbl(t).append(n); out.append(dict(n))
+        if t == "chals": tbl("device_settings").append({"chal_id": n["id"], "curtain_mode": "AUTO"})   # simulated trigger on chals
     return out
 def update(t, row, **p):
     rows = [r for r in tbl(t) if all(match(r, k, v) for k, v in p.items())]
     for r in rows: r.update(row)
     return [dict(r) for r in rows]
-def create_user(phone): return {"id": str(uuid.uuid4()), "phone": phone}
+def create_user(phone, meta=None):
+    u = {"id": str(uuid.uuid4()), "email": phone.lstrip("+") + "@onio.example.com"}
+    tbl("profiles").append({"id": u["id"], "full_name": None, "phone": None, "role": "farmer"})   # simulated trigger on auth.users
+    return u
 sb.select, sb.insert, sb.update, sb.auth_create_user, sb.auth_delete_user, sb.auth_find_user = select, insert, update, create_user, lambda i: None, lambda p: None
 
 c = TestClient(main.app)
@@ -59,6 +67,12 @@ def test_everything():
     otp._last.clear(); code = c.post("/auth/otp", json={"phone": "9876543210", "mode": "login"}).json()["demo_code"]
     assert c.post("/auth/verify", json={"phone": "9876543210", "mode": "login", "code": "000000" if code != "000000" else "111111"}).status_code == 400
     assert c.get("/chals").status_code == 401
+    # session: refresh swaps a valid token for a new one; bad/expired ones are refused; remember controls lifetime
+    assert c.post("/auth/refresh").status_code == 401 and c.post("/auth/refresh", headers=H("junk")).status_code == 401
+    r = c.post("/auth/refresh", headers=H(owner)); assert r.status_code == 200 and r.json()["token"] and r.json()["remember"] is False
+    assert 11 * 3600 < r.json()["exp"] - time.time() <= 12 * 3600 + 5
+    expired = main.jwt.encode({"sub": "x", "exp": datetime.now(timezone.utc) - timedelta(seconds=5)}, main.JWT_SECRET, algorithm="HS256")
+    assert c.post("/auth/refresh", headers=H(expired)).status_code == 401
     chal = c.post("/chals", json={"name": "Chal 1", "location": "Pune"}, headers=H(owner)).json()["id"]
     assert len(c.get("/chals", headers=H(owner)).json()) == 1 and len(T["fan_settings"]) == 4
 

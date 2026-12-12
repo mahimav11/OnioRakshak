@@ -14,9 +14,10 @@ const ICON = {
 }
 const ROLES = [['farmer', 'Farmer', 'I grow and store onions'], ['storage_owner', 'Storage owner', 'I run the chal'], ['trader', 'Trader', 'I buy and sell']]
 
-export default function Auth({ mode, go, onAuth, lang }) {
+export default function Auth({ mode, go, onAuth, lang, notice }) {
   const w = tr(lang), box = useRef()
   const [phone, setPhone] = useState(''), [name, setName] = useState(''), [role, setRole] = useState('farmer')
+  const [remember, setRemember] = useState(true)
   const [sent, setSent] = useState(null), [otp, setOtp] = useState(''), [msg, setMsg] = useState(''), [wait, setWait] = useState(0), [busy, setBusy] = useState(false)
   const signup = mode === 'signup'
   useEffect(() => { setSent(null); setOtp(''); setMsg('') }, [mode])
@@ -26,7 +27,7 @@ export default function Auth({ mode, go, onAuth, lang }) {
   const submit = (e) => {
     e.preventDefault()
     if (busy) return
-    if (sent) { setBusy(true); return call('/auth/verify', { phone, mode, name, role, code: otp }).then(onAuth).catch(fail) }
+    if (sent) { setBusy(true); return call('/auth/verify', { phone, mode, name, role, code: otp, remember }).then(onAuth).catch(fail) }
     if (signup && !name.trim()) return setMsg('Enter your full name.')
     if (phone.length !== 10) return setMsg('Enter a 10-digit mobile number.')
     send()
@@ -46,12 +47,14 @@ export default function Auth({ mode, go, onAuth, lang }) {
         <form className="ax-card" onSubmit={submit} noValidate key={mode + !!sent}>
           <ol className="ax-steps" aria-hidden="true"><li className="on">{w('Details')}</li><li className={sent ? 'on' : ''}>{w('Verify')}</li></ol>
           <h1>{w(sent ? 'Enter your code' : signup ? 'Create your account' : 'Welcome back')}</h1>
+          {notice && !sent && <p className="ax-note" role="status">{w(notice)}</p>}
           {!sent ? <>
             <p className="ax-sub">{w('We will text a one-time code to verify your number.')}</p>
             {signup && <label className="ax-f"><span>{w('Full name')}</span><input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>}
             <label className="ax-f"><span>{w('Mobile number')}</span>
               <div className="ax-tel"><b>+91</b><input inputMode="numeric" autoComplete="tel-national" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} /></div>
             </label>
+            <label className="ax-rem"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></i><span>{w('Keep me signed in on this device')}</span></label>
             {signup && <fieldset className="ax-roles"><legend>{w('Choose your role')}</legend>
               {ROLES.map(([v, n, d]) => (
                 <button type="button" key={v} role="radio" aria-checked={role === v} onClick={() => setRole(v)}>
