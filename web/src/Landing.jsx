@@ -31,6 +31,7 @@ const Words = ({ text }) => text.split(' ').map((w, i) => <Fragment key={i}><spa
 const Arrow = () => <svg viewBox="0 0 24 24" className="arr" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 
 export default function Landing({ t, go, lang }) {
+  const w = tr(lang)
   const [h, setH] = useState(0)
   const v = sample(h), risk = v.gas > 140
   const feats = [['price', 'priceD', 'f1', IMG.market], ['storage', 'storageD', 'f2', IMG.cured], ['chat', 'chatD', 'f3', IMG.harvest]]
@@ -53,9 +54,17 @@ export default function Landing({ t, go, lang }) {
               <Photo slot="hero" src={PX(IMG.harvest, 1100)} className="cover-img" />
             </Video>
           </div>
-          <div className="chip c1"><span>{t.temp}</span><b>{v.temp.toFixed(1)}°C</b></div>
-          <div className="chip c2"><span>{t.hum}</span><b>{Math.round(v.hum)}%</b></div>
-          <div className={'chip c3' + (risk ? ' hot' : '')}><span>{t.gas}</span><b>{Math.round(v.gas)} ppm</b></div>
+          <figure className="ph ph1"><Photo slot="hero2" src={PX(IMG.cured, 600)} className="cover-img" alt="" /></figure>
+          <figure className="ph ph2"><Photo slot="hero3" src={PX(IMG.market, 600)} className="cover-img" alt="" /></figure>
+        </div>
+      </section>
+
+      <section className="story">
+        <div className="sec-head reveal"><div><h2>{w('From the field to the mandi')}</h2></div><p className="sec-p">{w('OnioRakshak looks after the weeks in between, when your onions sit in storage.')}</p></div>
+        <div className="mosaic">
+          {[['field', IMG.field, 'In the field'], ['cured', IMG.cured, 'Curing and grading'], ['workers', IMG.workers, 'Loading the chal'], ['market', IMG.market, 'At the mandi']].map(([k, id, cap]) => (
+            <figure key={k} className={'mo mo-' + k + ' reveal'}><Photo slot={'story-' + k} src={PX(id, 1100)} className="cover-img" alt="" /><figcaption>{w(cap)}</figcaption></figure>
+          ))}
         </div>
       </section>
 
