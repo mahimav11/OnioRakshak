@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { call } from './api.js'
 import { tr } from './words.js'
 import { Photo } from './Brand.jsx'
+import { Num, SkCards } from './motion.jsx'
+import { toast } from './toast.jsx'
 
 const BG = 'https://images.pexels.com/photos/10444827/pexels-photo-10444827.jpeg?auto=compress&cs=tinysrgb&w=1800'
 const ALERT = { HIGH_TEMP: 'High temperature in partition {n}', HIGH_GAS: 'High gas level in partition {n}', HIGH_HUM: 'High humidity in partition {n}' }
@@ -31,10 +33,10 @@ function Zone({ z, hist, can, run, cid, w }) {
   return (
     <article className={'px-card px-zone' + (hot ? ' hot' : '')}>
       <header><h3>{w('Partition {n}', z.id)}</h3><span className={'px-dot ' + (z.online ? 'ok' : 'off')}>{z.online ? w('Device online') : has ? ago(z.seen, w) : w('No data yet')}</span></header>
-      <div className="px-big">{has ? <>{Number(z.temp).toFixed(1)}<small>°C</small></> : '—'}</div>
+      <div className="px-big">{has ? <><Num value={Number(z.temp)} dec={1} /><small>°C</small></> : '—'}</div>
       <dl className="px-kv">
-        <div><dt>{w('Humidity')}</dt><dd>{has ? Number(z.hum).toFixed(0) + '%' : '—'}</dd></div>
-        <div><dt>MQ135</dt><dd>{has ? z.gas : '—'}</dd></div>
+        <div><dt>{w('Humidity')}</dt><dd>{has ? <><Num value={Number(z.hum)} />%</> : '—'}</dd></div>
+        <div><dt>MQ135</dt><dd>{has ? <Num value={Number(z.gas)} /> : '—'}</dd></div>
         <div><dt>{w('Fan')}</dt><dd className="px-fanrow"><FanIcon on={z.fan} />{has ? w(z.fan ? 'On' : 'Off') : '—'}</dd></div>
       </dl>
       <div className="px-lbl">{w('Last 6 hours')}</div><Spark pts={hist} />
@@ -73,7 +75,7 @@ function Curtain({ c, can, run, w }) {
 
 function Team({ cid, w }) {
   const [phone, setPhone] = useState(''), [ctl, setCtl] = useState(false), [m, setM] = useState('')
-  const add = (e) => { e.preventDefault(); call(`/chals/${cid}/members`, { phone, can_control: ctl }).then(() => { setM('Member added.'); setPhone('') }).catch((x) => setM(clean(x))) }
+  const add = (e) => { e.preventDefault(); call(`/chals/${cid}/members`, { phone, can_control: ctl }).then(() => { setM('Member added.'); setPhone(''); toast.success(w('Member added.')) }).catch((x) => setM(clean(x))) }
   return (
     <form className="px-card px-team" onSubmit={add}>
       <h3>{w('Add team member')}</h3>
@@ -93,8 +95,8 @@ function Control({ cid, w, user }) {
   }, [cid])
   useEffect(() => { setS(null); tick(); const id = setInterval(tick, 4000); return () => clearInterval(id) }, [tick])
   useEffect(() => { const h = () => call(`/history?chal_id=${cid}`).then(setHist).catch(() => {}); h(); const id = setInterval(h, 30000); return () => clearInterval(id) }, [cid])
-  const run = (b) => call('/command', { chal_id: cid, ...b }).then((r) => { setS(r); setErr(''); return r }).catch((e) => { setErr(clean(e)); return null })
-  if (!s) return <p className="px-note">{err ? w(err) : '…'}</p>
+  const run = (b) => call('/command', { chal_id: cid, ...b }).then((r) => { setS(r); setErr(''); toast.success(w(b.what === 'threshold' ? 'Thresholds saved.' : 'Command sent.')); return r }).catch((e) => { setErr(clean(e)); toast.error(w(clean(e))); return null })
+  if (!s) return err ? <p className="px-note">{w(err)}</p> : <SkCards n={4} />
   const none = s.zones.every((z) => z.temp == null)
   return <>
     {err && <p className="px-err" role="alert">{w(err)}</p>}
@@ -112,13 +114,13 @@ function Control({ cid, w, user }) {
   </>
 }
 
-const blank = { partition_id: 1, batch_code: '', variety: '', harvest_date: '', initial_quantity_kg: '', purchase_price_per_kg: '' }
+const blank = { partition_id: 1, batch_code: '', variety: '', harvest_date: '', initial_quantity_kg: '', purchase_price_per_kg: '', initial_quality_score: '', curing_score: '' }
 function Shelf({ cid, w, can }) {
   const [rows, setRows] = useState(null), [f, setF] = useState(blank), [err, setErr] = useState('')
   const load = useCallback(() => call(`/batches?chal_id=${cid}`).then((r) => { setRows(r); setErr('') }).catch((e) => setErr(clean(e))), [cid])
   useEffect(() => { setRows(null); load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [load])
-  const save = (e) => { e.preventDefault(); call('/batches', { chal_id: cid, ...f, partition_id: +f.partition_id, initial_quantity_kg: +f.initial_quantity_kg }).then(() => { setF(blank); load() }).catch((x) => setErr(clean(x))) }
-  const rec = (id, sold, spoiled) => call(`/batches/${id}/record`, { sold_kg: +sold || 0, spoiled_kg: +spoiled || 0 }).then(load).catch((x) => setErr(clean(x)))
+  const save = (e) => { e.preventDefault(); call('/batches', { chal_id: cid, ...f, partition_id: +f.partition_id, initial_quantity_kg: +f.initial_quantity_kg }).then(() => { setF(blank); load(); toast.success(w('Batch saved.')) }).catch((x) => setErr(clean(x))) }
+  const rec = (id, sold, spoiled) => call(`/batches/${id}/record`, { sold_kg: +sold || 0, spoiled_kg: +spoiled || 0 }).then(() => { load(); toast.success(w('Batch updated.')) }).catch((x) => setErr(clean(x)))
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   return <>
     <p className="px-note">{w('Predictions come from the ML service. Nothing here is estimated by the website.')}</p>
@@ -130,7 +132,10 @@ function Shelf({ cid, w, can }) {
       <label>{w('Quantity (kg)')}<input required type="number" min="1" value={f.initial_quantity_kg} onChange={set('initial_quantity_kg')} /></label>
       <label>{w('Harvest date')}<input type="date" value={f.harvest_date} onChange={set('harvest_date')} /></label>
       <label>{w('Purchase price per kg')}<input type="number" min="0" step="0.01" value={f.purchase_price_per_kg} onChange={set('purchase_price_per_kg')} /></label>
+      <label>{w('Initial quality score (0-1)')}<input type="number" min="0" max="1" step="0.01" value={f.initial_quality_score} onChange={set('initial_quality_score')} /></label>
+      <label>{w('Curing score (0-1)')}<input type="number" min="0" max="1" step="0.01" value={f.curing_score} onChange={set('curing_score')} /></label>
       <button className="btn solid">{w('Save batch')}</button></form>}
+    {!rows && !err && <SkCards n={3} />}
     {rows && [1, 2, 3, 4].map((i) => { const list = rows.filter((b) => b.partition_id === i); return (
       <section key={i} className="px-sec"><h3>{w('Partition {n}', i)}</h3>
         {list.length ? <div className="px-grid">{list.map((b) => <Batch key={b.id} b={b} w={w} can={can} rec={rec} />)}</div> : <p className="px-note">{w('No batches in this partition.')}</p>}
@@ -166,7 +171,7 @@ export default function Dash({ page, user, lang }) {
   const pick = (id) => { setCid(id); localStorage.setItem('or_chal', id) }
   const load = useCallback(() => call('/chals').then((r) => { setChals(r); setCid((c) => { const id = r.find((x) => x.id === c) ? c : r[0]?.id || ''; localStorage.setItem('or_chal', id); return id }) }).catch((e) => setErr(clean(e))), [])
   useEffect(() => { load() }, [load])
-  const create = (e) => { e.preventDefault(); call('/chals', form).then((c) => { setForm({ name: '', location: '' }); load().then(() => pick(c.id)) }).catch((x) => setErr(clean(x))) }
+  const create = (e) => { e.preventDefault(); call('/chals', form).then((c) => { setForm({ name: '', location: '' }); load().then(() => pick(c.id)); toast.success(w('Storehouse created.')) }).catch((x) => setErr(clean(x))) }
   const mine = chals?.find((c) => c.id === cid)
   const canEdit = user?.role !== 'trader'
   return (
@@ -182,6 +187,7 @@ export default function Dash({ page, user, lang }) {
       </section>
       <div className="px-body">
         {err && <p className="px-err" role="alert">{w(err)}</p>}
+        {!chals && !err && <SkCards n={2} />}
         {chals && !chals.length && (canEdit
           ? <form className="px-card px-form" onSubmit={create}><h3>{w('Create your storehouse')}</h3>
               <label>{w('Storehouse name')}<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>

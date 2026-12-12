@@ -1,5 +1,10 @@
 // [Marathi, Hindi]. Keys are the English strings used in the UI.
 export const E = {
+'Command sent.':['आदेश पाठवला.','आदेश भेजा गया।'],
+'Thresholds saved.':['मर्यादा जतन केल्या.','सीमाएँ सहेजी गईं।'],
+'Batch saved.':['बॅच जतन केली.','बैच सहेजा गया।'],
+'Batch updated.':['बॅच अद्यतनित केली.','बैच अपडेट किया गया।'],
+'Storehouse created.':['साठवणगृह तयार झाले.','भंडार गृह बन गया।'],
 'Session expired. Please sign in again.':['सत्र संपले आहे. कृपया पुन्हा लॉग इन करा.','सत्र समाप्त हो गया। कृपया फिर से लॉग इन करें।'],
 'You were signed out after a period of inactivity.':['निष्क्रियतेमुळे तुम्हाला साइन आउट करण्यात आले.','निष्क्रियता के कारण आपको साइन आउट कर दिया गया।'],
 'You were signed out in another tab.':['दुसऱ्या टॅबमध्ये साइन आउट झाले.','दूसरे टैब में साइन आउट हो गया।'],

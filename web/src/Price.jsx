@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { call, EP, useMeta } from './api.js'
-import { Loading } from './Brand.jsx'
+import { Num, SkPrice } from './motion.jsx'
 import { Stepper } from './ui.jsx'
 
 const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
@@ -41,12 +41,12 @@ function Chart({ hist, fc, today, peak, low, cur, setHv, pin, setPin, label, t, 
     <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" tabIndex={0} aria-label={`${label}. ${t.pin}`}
       onPointerMove={(e) => pin == null && setHv(at(e))} onPointerLeave={() => pin == null && setHv(null)} onPointerDown={(e) => { if (e.pointerType !== 'mouse') setHv(at(e)) }}
       onClick={(e) => { const i = at(e); setPin(pin === i ? null : i); setHv(i) }} onKeyDown={key} onBlur={() => { if (pin == null) setHv(null) }}>
-      <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style={{ stopColor: 'var(--c1)' }} stopOpacity=".2" /><stop offset="1" style={{ stopColor: 'var(--c1)' }} stopOpacity="0" /></linearGradient></defs>
+      <defs><clipPath id="rv"><rect className="rv-rect" x="0" y="0" width={W} height={H} /></clipPath><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style={{ stopColor: 'var(--c1)' }} stopOpacity=".2" /><stop offset="1" style={{ stopColor: 'var(--c1)' }} stopOpacity="0" /></linearGradient></defs>
       {[0, 1, 2, 3].map((i) => { const v = lo + ((hi - lo) * i) / 3; return <g key={i}><line x1={P} x2={W - P} y1={y(v)} y2={y(v)} className="grid-l" /><text x={P - 8} y={y(v) + 4} textAnchor="end">{inr.format(v)}</text></g> })}
       {h > 0 && <rect x={x(h - 1)} y={10} width={W - P - x(h - 1)} height={H - P - 10} className="fc-zone" />}
       {h > 0 && <g><line x1={P} x2={W - P} y1={y(today)} y2={y(today)} className="today-l" /><text x={P + 4} y={y(today) - 6} className="today-t">{t.today} ₹{inr.format(today)}</text></g>}
-      <path d={`${path(hist, 0)}L${x(h - 1)},${H - P}L${x(0)},${H - P}Z`} fill="url(#ga)" />
-      <path d={path(hist, 0)} className="l-hist" /><path d={join} className="l-fc" />
+      <g clipPath="url(#rv)"><path d={`${path(hist, 0)}L${x(h - 1)},${H - P}L${x(0)},${H - P}Z`} fill="url(#ga)" />
+      <path d={path(hist, 0)} className="l-hist" /><path d={join} className="l-fc" /></g>
       {mark(peak, t.peakTag, true)}{low !== peak && mark(low, t.lowTag, false)}
       <text x={P} y={H - 14}>{fd(all[0].date)}</text><text x={W - P} y={H - 14} textAnchor="end">{fd(all.at(-1).date)}</text>
       {p && <g><line x1={x(cur)} x2={x(cur)} y1={10} y2={H - P} className="cross" /><circle cx={x(cur)} cy={y(p.price)} r="5.5" className={(cur >= h ? 'dot-fc' : 'dot-h') + (pin != null ? ' pinned' : '')} />
@@ -64,6 +64,7 @@ export default function Price({ t, lang = 'en', user }) {
   const [win, setWin] = useState(90)
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   const [hv, setHv] = useState(null)
   const [pin, setPin] = useState(null)
   const [qty, setQty] = useState(() => (+user?.qty > 0 ? Math.min(Math.round(+user.qty), 5000) : 10))
@@ -75,8 +76,8 @@ export default function Price({ t, lang = 'en', user }) {
   useEffect(() => {
     if (!market || !variety) return
     const id = setTimeout(() => {
-      setErr(''); setPin(null); setHv(null)
-      call(EP.price, { market, variety, days_ahead: days }).then(setD).catch((e) => { setD(null); setErr(e.message) })
+      setErr(''); setPin(null); setHv(null); setBusy(true)
+      call(EP.price, { market, variety, days_ahead: days }).then(setD).catch((e) => { setD(null); setErr(e.message) }).finally(() => setBusy(false))
     }, 250)
     return () => clearTimeout(id)
   }, [market, variety, days])
@@ -117,15 +118,15 @@ export default function Price({ t, lang = 'en', user }) {
           <div className="segm" role="group" aria-label={t.range}>{[30, 60, 90].map((x) => <button key={x} type="button" className={win === x ? 'on' : ''} aria-pressed={win === x} onClick={() => setWin(x)}>{x}{t.dUnit}</button>)}</div></div>
       </div>
 
-      {!d && !err && <Loading t={t} />}
+      {!d && !err && <SkPrice label={t.load} />}
       {d && info && <>
-        <div className="pr-grid">
+        <div className={'pr-grid' + (busy ? ' busy' : '')}>
           <article className="slip" aria-label={`${market} ${variety}`}>
             <header><b>{market}</b><span>{variety}</span><small>{t.upto} {fd(d.last_data_date)}</small></header>
             <dl>
-              <div><dt>{t.latest}</dt><dd>₹{inr.format(d.last_price)}</dd></div>
-              <div><dt>{t.in} {days} {t.dayUnit}</dt><dd className={up ? 'up' : 'dn'}>₹{inr.format(last?.price ?? 0)}</dd></div>
-              <div><dt>{t.change}</dt><dd className={up ? 'up' : 'dn'}>{pct(d.change_pct)}</dd></div>
+              <div><dt>{t.latest}</dt><dd><Num value={d.last_price} fmt={(n) => '₹' + inr.format(n)} /></dd></div>
+              <div><dt>{t.in} {days} {t.dayUnit}</dt><dd className={up ? 'up' : 'dn'}><Num value={last?.price ?? 0} fmt={(n) => '₹' + inr.format(n)} /></dd></div>
+              <div><dt>{t.change}</dt><dd className={up ? 'up' : 'dn'}><Num value={d.change_pct} fmt={pct} /></dd></div>
               <div><dt>{t.trend}</dt><dd>{trendLbl[d.trend] ?? d.trend}</dd></div>
             </dl>
             <div className="advice">
@@ -141,7 +142,7 @@ export default function Price({ t, lang = 'en', user }) {
           </article>
 
           <div className="panel chart-panel">
-            <Chart hist={info.hist} fc={info.fc} today={info.today} peak={info.pk} low={info.lw} cur={cur} setHv={setHv} pin={pin} setPin={setPin} label={t.fc} t={t} fd={fd} />
+            <Chart key={`${market}|${variety}|${days}`} hist={info.hist} fc={info.fc} today={info.today} peak={info.pk} low={info.lw} cur={cur} setHv={setHv} pin={pin} setPin={setPin} label={t.fc} t={t} fd={fd} />
             <div className="legend"><i className="k-h" />{t.hist}<i className="k-f" />{t.fc}<small>{t.pin}</small></div>
           </div>
         </div>
@@ -152,7 +153,7 @@ export default function Price({ t, lang = 'en', user }) {
             {info.fc.map((p, i) => {
               const c = ((p.price - info.today) / info.today) * 100
               return (
-                <button key={p.date} id={`fd-${i}`} type="button" className={'dtile' + (sel === i ? ' on' : '') + (i === info.pk ? ' peak' : '')} aria-pressed={sel === i && pin != null}
+                <button key={p.date} id={`fd-${i}`} type="button" style={{ '--i': i }} className={'dtile' + (sel === i ? ' on' : '') + (i === info.pk ? ' peak' : '')} aria-pressed={sel === i && pin != null}
                   onClick={() => pickDay(i)} onMouseEnter={() => pin == null && setHv(h + i)} onMouseLeave={() => pin == null && setHv(null)} onFocus={() => pin == null && setHv(h + i)}>
                   <span>{fd(p.date)}</span><b>₹{inr.format(p.price)}</b><em className={c >= 0 ? 'up' : 'dn'}>{pct(c)}</em>
                   {i === info.pk ? <u>{t.peakTag}</u> : i === info.lw ? <u className="lw">{t.lowTag}</u> : null}
@@ -167,9 +168,9 @@ export default function Price({ t, lang = 'en', user }) {
           <div className="stock-in">
             <Stepper track={false} label={t.qty} value={qty} min={1} max={5000} step={qty >= 100 ? 10 : 1} onChange={(x) => setQty(Math.round(x))} />
             <div className="stock-out">
-              <div><span>{t.worthNow}</span><b>₹{inr.format(qty * info.today)}</b></div>
-              <div><span>{t.worthPeak} · {fd(best.date)}</span><b>₹{inr.format(qty * best.price)}</b></div>
-              <div><span>{t.diff}</span><b className={df >= 0 ? 'up' : 'dn'}>{df >= 0 ? '+' : '−'}₹{inr.format(Math.abs(df))}</b></div>
+              <div><span>{t.worthNow}</span><b><Num value={qty * info.today} fmt={(n) => '₹' + inr.format(n)} /></b></div>
+              <div><span>{t.worthPeak} · {fd(best.date)}</span><b><Num value={qty * best.price} fmt={(n) => '₹' + inr.format(n)} /></b></div>
+              <div><span>{t.diff}</span><b className={df >= 0 ? 'up' : 'dn'}><Num value={df} fmt={(n) => `${n >= 0 ? '+' : '−'}₹${inr.format(Math.abs(n))}`} /></b></div>
             </div>
           </div>
         </div>

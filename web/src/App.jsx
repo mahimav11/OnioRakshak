@@ -80,6 +80,7 @@ export default function App() {
   return (
     <>
       <Splash gone={!boot} onSkip={() => setBoot(false)} />
+      <i key={route} className="rbar" aria-hidden="true" />
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>{t.skip}</a>
       <header className={'top' + (scrolled ? ' lifted' : '')}>
         <a className="brand" href="#/"><span className="tile"><Logo size={34} /></span>OnioRakshak</a>
