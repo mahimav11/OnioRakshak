@@ -7,9 +7,10 @@ export const EP = { meta: '/meta', price: '/predict/price', risk: '/predict/stor
 export async function call(path, body) {
   const r = await fetch(BASE + path, {
     method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${JSON.parse(localStorage.getItem('or_session'))?.token}` },
     body: body ? JSON.stringify(body) : undefined,
   })
+  if (r.status === 401 && localStorage.getItem('or_session')) { localStorage.removeItem('or_session'); location.hash = '#/login'; location.reload() }
   if (!r.ok) {
     let d = ''
     try { const j = await r.json(); d = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail ?? j) } catch { /* no body */ }

@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { LANGS, T } from './i18n.js'
 import Landing from './Landing.jsx'
+import Dash from './Dash.jsx'
 import Price from './Price.jsx'
-import Storage from './Storage.jsx'
+import { tr } from './words.js'
 import Chat, { ChatWidget } from './Chat.jsx'
 import Auth from './Auth.jsx'
+import { call } from './api.js'
 import { getSession, setSession, clearSession } from './auth.js'
 import { Logo, Splash } from './Brand.jsx'
-import { X, Y } from './extras.js'
+import { X, Y, Z } from './extras.js'
 
 const API = import.meta.env.VITE_API_BASE ?? '/api'
-const PAGES = ['price', 'storage', 'chat']
+const PAGES = ['storage', 'shelf', 'price']
 const path = () => (location.hash.replace('#/', '') || 'home').split('?')[0]
 
 export default function App() {
@@ -21,7 +23,7 @@ export default function App() {
   const [scrolled, setScrolled] = useState(false)
   const [user, setUser] = useState(getSession())
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
-  const t = { ...X.en, ...Y.en, ...X[lang], ...Y[lang], ...T[lang] }
+  const t = {  shelf: tr(lang)('Shelf life'), ...X.en, ...Y.en, ...Z.en, ...X[lang], ...Y[lang], ...Z[lang], ...T[lang] }
 
   useEffect(() => {
     const f = () => { setRoute(path()); window.scrollTo(0, 0) }
@@ -29,7 +31,9 @@ export default function App() {
     return () => removeEventListener('hashchange', f)
   }, [])
   useEffect(() => { localStorage.setItem('lang', lang); document.documentElement.lang = lang }, [lang])
-  useEffect(() => { const id = setTimeout(() => setBoot(false), 1200); return () => clearTimeout(id) }, [])
+  useEffect(() => { const id = setTimeout(() => setBoot(false), 2600); return () => clearTimeout(id) }, [])
+  useEffect(() => { document.documentElement.classList.toggle('ready', !boot) }, [boot])
+  useEffect(() => { document.title = (t[route] ? t[route] + ' · ' : '') + 'OnioRakshak' }, [route, lang]) // eslint-disable-line
   useEffect(() => { localStorage.setItem('theme', theme); document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => {
     // Any answer below 500 means the API answered; the Vite proxy returns 5xx when it is down.
@@ -55,12 +59,12 @@ export default function App() {
 
   return (
     <>
-      <Splash gone={!boot} />
+      <Splash gone={!boot} onSkip={() => setBoot(false)} />
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>{t.skip}</a>
       <header className={'top' + (scrolled ? ' lifted' : '')}>
         <a className="brand" href="#/"><span className="tile"><Logo size={34} /></span>OnioRakshak</a>
         <nav aria-label="Main">
-          {PAGES.map((p) => (
+          {(user ? PAGES : []).map((p) => (
             <a key={p} href={`#/${p}`} className={route === p ? 'on' : ''} aria-current={route === p ? 'page' : undefined}>{t[p]}</a>
           ))}
         </nav>
@@ -69,7 +73,7 @@ export default function App() {
             <i />{up === null ? '' : up ? t.up : t.down}
           </span>
           {user
-            ? <span className="who">{user.name.split(' ')[0]}<button onClick={() => { clearSession(); setUser(null); go('home') }}>{t.logout}</button></span>
+            ? <span className="who">{user.name.split(' ')[0]}<button onClick={() => { call('/auth/logout', {}).catch(() => {}); clearSession(); setUser(null); go('home') }}>{t.logout}</button></span>
             : <><a className="btn ghost sm" href="#/login">{t.login}</a><a className="btn solid sm" href="#/signup">{t.signup}</a></>}
           <button className="theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme" title="Toggle theme">{theme === 'dark'
             ? <svg viewBox="0 0 24 24" className="ti"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
@@ -83,11 +87,23 @@ export default function App() {
       </header>
 
       <main id="main" tabIndex={-1}>
-        {route === 'login' || route === 'signup' ? <Auth t={t} mode={route} lang={lang} go={go} onAuth={(u) => { setSession(u); setUser(u); if (u.lang) setLang(u.lang); go('storage') }} /> : route === 'price' ? <Price t={t} /> : route === 'storage' ? <Storage t={t} /> : route === 'chat' ? <Chat t={t} lang={lang} /> : <Landing t={t} go={go} />}
+        {route === 'login' || route === 'signup' || (PAGES.includes(route) && !user)
+          ? <Auth lang={lang} mode={route === 'signup' ? 'signup' : 'login'} go={go} onAuth={(u) => { setSession(u); setUser(u); go('storage') }} />
+          : route === 'price' ? <Price t={t} lang={lang} user={user} /> : PAGES.includes(route) ? <Dash page={route} user={user} lang={lang} /> : route === 'chat' ? <Chat t={t} lang={lang} /> : <Landing t={t} go={go} lang={lang} />}
       </main>
-      <footer><span className="tile"><Logo size={28} /></span>{t.foot}</footer>
+      <footer className="foot">
+        <div className="foot-top">
+          <a className="brand" href="#/"><span className="tile"><Logo size={34} /></span>OnioRakshak</a>
+          <div className="foot-cols">
+            <div><h4>{t.product}</h4>{PAGES.map((p) => <a key={p} href={`#/${p}`}>{t[p]}</a>)}</div>
+            <div><h4>{t.account}</h4><a href="#/login">{t.login}</a><a href="#/signup">{t.signup}</a></div>
+            <div className="about"><h4>{t.project}</h4><p>{t.foot}</p></div>
+          </div>
+        </div>
+        <div className="wordmark" aria-hidden="true"><b>Onio</b>Rakshak</div>
+      </footer>
       <button className={'totop' + (scrolled ? ' show' : '')} onClick={() => scrollTo({ top: 0 })} aria-label={t.top} title={t.top} tabIndex={scrolled ? 0 : -1}><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" /></svg></button>
-      {route !== 'chat' && <ChatWidget t={t} lang={lang} />}
+      {!['chat', 'login', 'signup'].includes(route) && <ChatWidget t={t} lang={lang} />}
     </>
   )
 }

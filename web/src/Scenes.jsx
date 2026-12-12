@@ -1,37 +1,124 @@
-const STARS = [[40,50,1.6,0],[110,120,1.2,.8],[190,40,1.8,1.5],[250,100,1.2,.3],[320,35,1.6,1.1],[430,150,1.3,.6],[60,200,1.1,1.9],[460,60,1.5,.2],[150,180,1.2,1.2],[300,160,1.1,.9],[400,230,1.2,1.7],[220,210,1,.5]]
+// A cross-section of a real onion chaal: stacked crates, ventilation slats, a sensor node on
+// the ceiling, and an airflow path. This is the hero visual, so it needs to be accurate.
 
-// Night: the farmer sleeps, the guardian shield watches the chaal.
+// A calibrated gauge: arc + tick marks + a needle. Used in the storage result panel.
+// An onion cross-section that visualises remaining shelf life.
+// Each ellipse is a "layer" of the onion; layers dim as stock ages.
+export function OnionGauge({ daysLeft = 60, maxDays = 120, label = 'days left' }) {
+  const pct = Math.max(0, Math.min(1, daysLeft / maxDays))
+  const layers = [
+    { rx: 92, ry: 78, threshold: 0.15 },
+    { rx: 74, ry: 62, threshold: 0.35 },
+    { rx: 56, ry: 47, threshold: 0.55 },
+    { rx: 38, ry: 32, threshold: 0.75 },
+    { rx: 20, ry: 17, threshold: 0.92 },
+  ]
+  const active = (i) => pct >= layers[i].threshold
+  return (
+    <svg className="onion-gauge" viewBox="0 0 200 200" role="img" aria-label={`${daysLeft} ${label}`}>
+      <defs>
+        <radialGradient id="og-glow">
+          <stop offset="0" stopColor="var(--leaf)" stopOpacity=".18" />
+          <stop offset="1" stopColor="var(--leaf)" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="100" cy="100" r="98" fill="url(#og-glow)" />
+      {layers.map((l, i) => (
+        <ellipse
+          key={i}
+          cx="100" cy="100"
+          rx={l.rx} ry={l.ry}
+          className={'og-layer' + (active(i) ? ' on' : '')}
+          style={{ '--i': i }}
+        />
+      ))}
+      <path d="M100 6 q4 -3 6 2 q-4 3 -6 -2z" className="og-sprout" opacity={pct > 0.6 ? 1 : 0.25} />
+      <text x="100" y="98" textAnchor="middle" className="og-count">{daysLeft}</text>
+      <text x="100" y="122" textAnchor="middle" className="og-label">{label}</text>
+    </svg>
+  )
+}
+
+export function ChaalCrossSection({ h = 0, risk = false }) {
+  const temp = 27 - 5 * Math.sin((Math.PI * h) / 12)
+  const hum = 52 + 14 * Math.sin((Math.PI * h) / 12)
+  const gas = 100 + 75 * Math.exp(-((h - 9) ** 2) / 3)
+  return (
+    <svg className="scene chaal" viewBox="0 0 480 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#3B2A22" /><stop offset="1" stopColor="#241610" />
+        </linearGradient>
+        <linearGradient id="onion" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#B8466A" /><stop offset="1" stopColor="#7A2A44" />
+        </linearGradient>
+        <radialGradient id="lamp"><stop offset="0" stopColor="#F0D56A" stopOpacity=".55" /><stop offset="1" stopColor="#F0D56A" stopOpacity="0" /></radialGradient>
+      </defs>
+
+      {/* back wall + slats */}
+      <rect width="480" height="600" fill="url(#wall)" />
+      {Array.from({ length: 9 }, (_, i) => (
+        <rect key={i} x="40" y={70 + i * 46} width="400" height="6" fill="#15100C" opacity=".55" />
+      ))}
+
+      {/* ceiling lamp + sensor node */}
+      <circle cx="240" cy="60" r="90" fill="url(#lamp)" />
+      <rect x="232" y="20" width="16" height="14" rx="3" fill="#4A3A2E" />
+      <circle cx="240" cy="42" r="9" fill={risk ? '#EE857B' : '#6CC592'} className="sensor-led" />
+      <circle cx="240" cy="42" r="16" fill="none" stroke={risk ? '#EE857B' : '#6CC592'} strokeWidth="1.2" opacity=".5" className="sensor-ring" />
+
+      {/* stacked crates of onions */}
+      {[0, 1, 2, 3].map((row) =>
+        Array.from({ length: 5 }, (_, col) => {
+          const x = 70 + col * 70, y = 300 - row * 62
+          return (
+            <g key={row + '-' + col} transform={`translate(${x} ${y})`}>
+              <rect x="0" y="0" width="60" height="54" rx="3" fill="#6B4A2E" stroke="#3A2616" strokeWidth="1.5" />
+              {[0, 1, 2].map((i) => (
+                <circle key={i} cx={14 + i * 16} cy={20} r="9" fill="url(#onion)" opacity=".95" />
+              ))}
+              {[0, 1, 2].map((i) => (
+                <circle key={'b' + i} cx={20 + i * 14} cy={40} r="8" fill="url(#onion)" opacity=".85" />
+              ))}
+            </g>
+          )
+        })
+      )}
+
+      {/* airflow path — a thin cyan stream that moves faster when the curtain is open */}
+      <path d="M40 200 C 140 180, 340 220, 440 200" className={'airflow' + (risk ? ' fast' : '')} />
+      <path d="M40 260 C 160 240, 320 280, 440 260" className={'airflow' + (risk ? ' fast' : '')} style={{ animationDelay: '.4s' }} />
+
+      {/* floor shadow */}
+      <rect y="540" width="480" height="60" fill="#120B08" />
+      <rect y="538" width="480" height="3" fill="#2A1B12" />
+    </svg>
+  )
+}
+
+// A simple field-at-dusk scene, used only as the auth-page illustration.
 export function NightScene() {
   return (
     <svg className="scene" viewBox="0 0 480 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#170a22" /><stop offset=".6" stopColor="#4a2160" /><stop offset="1" stopColor="#b5507a" /></linearGradient>
-        <radialGradient id="halo"><stop offset="0" stopColor="#7ED3D9" stopOpacity=".5" /><stop offset="1" stopColor="#7ED3D9" stopOpacity="0" /></radialGradient>
+        <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1A1226" /><stop offset=".55" stopColor="#3B1F44" /><stop offset="1" stopColor="#8B3A5C" />
+        </linearGradient>
       </defs>
-      <rect width="480" height="600" fill="url(#sky)" />
-      {STARS.map(([x, y, r, d], i) => <circle key={i} cx={x} cy={y} r={r} fill="#F6EFE3" className="star" style={{ animationDelay: `${d}s` }} />)}
-      <circle cx="390" cy="86" r="30" fill="#F6EFE3" /><circle cx="403" cy="78" r="27" fill="#3d1c52" />
-      <path d="M0 400 Q120 340 260 395 T480 370 V600 H0Z" fill="#2c1440" />
-      <path d="M0 450 Q160 405 300 445 T480 430 V600 H0Z" fill="#3B1D4A" />
-      {/* house + sleeping farmer */}
-      <rect x="40" y="372" width="130" height="96" fill="#4f2b5e" /><polygon points="28,374 105,320 182,374" fill="#C8456B" />
-      <rect x="76" y="398" width="58" height="42" rx="3" fill="#F0B45A" className="glow" />
-      <circle cx="94" cy="424" r="7" fill="#B0714A" /><rect x="86" y="428" width="44" height="12" rx="5" fill="#C8456B" /><rect x="76" y="418" width="58" height="3" fill="#6b3a20" opacity=".5" />
-      {['z', 'z', 'Z'].map((z, i) => <text key={i} x={140 + i * 14} y={392 - i * 4} className="z" style={{ animationDelay: `${i * 1.1}s`, fontSize: 14 + i * 4 }} fill="#F6EFE3">{z}</text>)}
-      {/* chaal */}
-      <rect x="290" y="440" width="8" height="34" fill="#5a3a2a" /><rect x="410" y="440" width="8" height="34" fill="#5a3a2a" />
-      <rect x="280" y="392" width="148" height="52" fill="#9a6a44" />
-      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => <line key={i} x1={288 + i * 12} x2={288 + i * 12} y1="396" y2="440" stroke="#5a3a2a" strokeWidth="3" />)}
-      <polygon points="270,394 354,356 438,394" fill="#5a3a2a" />
-      {/* guardian */}
-      <polygon points="354,330 288,392 420,392" fill="#7ED3D9" className="beam" />
-      <g className="guard"><circle cx="354" cy="270" r="70" fill="url(#halo)" />
-        {[0, 1, 2].map((i) => <circle key={i} cx="354" cy="270" r="40" className="scan" style={{ animationDelay: `${i * 1.2}s` }} />)}
-        <image href="/logo-mark.png" x="314" y="222" width="80" height="92" /></g>
-      {/* field */}
-      <rect y="500" width="480" height="100" fill="#24102f" />
-      {Array.from({ length: 14 }, (_, i) => { const x = 18 + i * 35, y = 548 + (i % 2) * 26; return <path key={i} className="sway" style={{ animationDelay: `${i * .25}s` }} d={`M${x} ${y} q3 -20 0 -38 M${x} ${y} q-9 -14 -14 -28 M${x} ${y} q9 -14 14 -28`} stroke="#6DCB8A" strokeWidth="3" fill="none" strokeLinecap="round" /> })}
-      {[[80, 470], [200, 510], [330, 480], [430, 520], [150, 440], [250, 460]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="2.4" fill="#F0D56A" className="fly" style={{ animationDelay: `${i * .7}s` }} />)}
+      <rect width="480" height="600" fill="url(#dusk)" />
+      <circle cx="360" cy="120" r="46" fill="#F0D56A" opacity=".9" />
+      <circle cx="360" cy="120" r="90" fill="#F0D56A" opacity=".12" />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <line key={i} x1={360 + Math.cos((i * Math.PI) / 4) * 60} y1={120 + Math.sin((i * Math.PI) / 4) * 60}
+          x2={360 + Math.cos((i * Math.PI) / 4) * 120} y2={120 + Math.sin((i * Math.PI) / 4) * 120}
+          stroke="#F0D56A" strokeWidth="1" opacity=".18" />
+      ))}
+      <path d="M0 420 Q120 380 240 410 T480 390 V600 H0Z" fill="#241633" />
+      <path d="M0 470 Q160 430 300 460 T480 445 V600 H0Z" fill="#1A0F26" />
+      {Array.from({ length: 14 }, (_, i) => {
+        const x = 20 + i * 34, y = 500 + (i % 2) * 22
+        return <path key={i} d={`M${x} ${y} q3 -18 0 -34 M${x} ${y} q-8 -12 -12 -24 M${x} ${y} q8 -12 12 -24`} stroke="#3F7A55" strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />
+      })}
     </svg>
   )
 }
@@ -55,17 +142,16 @@ function Farmer({ kind, color }) {
   )
 }
 
-// Day: farmers walk the rows of onion plants.
 export function FieldScene() {
   const walkers = [['sack', '#3B7F5B', 220, 258, 1.1], ['basket', '#C0577A', 640, 280, 1.25], ['hoe', '#58306B', 960, 246, .95]]
   return (
     <svg className="scene day" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs><linearGradient id="dsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F7C98B" /><stop offset="1" stopColor="#F6EFE3" /></linearGradient></defs>
       <rect width="1200" height="320" fill="url(#dsky)" />
-      <g transform="translate(990 84)"><g className="rays">{Array.from({ length: 12 }, (_, i) => <line key={i} x1="0" y1="-52" x2="0" y2="-74" stroke="#E39A2D" strokeWidth="5" strokeLinecap="round" transform={`rotate(${i * 30})`} />)}</g><circle r="40" fill="#F0AA45" /></g>
+      <g transform="translate(990 84)"><circle r="40" fill="#F0AA45" /></g>
       <path d="M0 200 Q250 120 520 190 T1200 170 V320 H0Z" fill="#B8CF8A" /><path d="M0 235 Q300 190 620 230 T1200 215 V320 H0Z" fill="#86B56C" />
       <rect y="250" width="1200" height="70" fill="#4F8F4E" />
-      {Array.from({ length: 3 }, (_, r) => Array.from({ length: 34 }, (_, i) => { const x = 14 + i * 36 + r * 12, y = 262 + r * 22; return <path key={r + '-' + i} className="sway" style={{ animationDelay: `${(i + r) * .2}s` }} d={`M${x} ${y} q3 -16 0 -30 M${x} ${y} q-8 -11 -11 -23 M${x} ${y} q8 -11 11 -23`} stroke="#2F6B3C" strokeWidth="3" fill="none" strokeLinecap="round" /> }))}
+      {Array.from({ length: 3 }, (_, r) => Array.from({ length: 34 }, (_, i) => { const x = 14 + i * 36 + r * 12, y = 262 + r * 22; return <path key={r + '-' + i} d={`M${x} ${y} q3 -16 0 -30 M${x} ${y} q-8 -11 -11 -23 M${x} ${y} q8 -11 11 -23`} stroke="#2F6B3C" strokeWidth="3" fill="none" strokeLinecap="round" /> }))}
       {walkers.map(([k, c, x, y, s]) => <g key={k} transform={`translate(${x} ${y}) scale(${s})`}><Farmer kind={k} color={c} /></g>)}
     </svg>
   )

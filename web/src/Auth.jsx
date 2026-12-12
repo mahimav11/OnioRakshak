@@ -1,96 +1,76 @@
-import { useEffect, useState } from 'react'
-import { login, signup } from './auth.js'
-import { NightScene } from './Scenes.jsx'
-import { Rings } from './Landing.jsx'
+import { tr } from './words.js'
+import { call } from './api.js'
+import { useEffect, useRef, useState } from 'react'
+import { Photo, Video } from './Brand.jsx'
 
-const DISTRICTS = ['Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana', 'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli', 'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur', 'Mumbai City', 'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar', 'Nashik', 'Palghar', 'Parbhani', 'Pune', 'Raigad', 'Ratnagiri', 'Sangli', 'Satara', 'Sindhudurg', 'Solapur', 'Thane', 'Wardha', 'Washim', 'Yavatmal']
-const LANGS = [['mr', 'मराठी'], ['hi', 'हिन्दी'], ['en', 'English']]
-function Pass({ t, ...p }) {
-  const [on, setOn] = useState(false)
-  return <span className="passwrap"><input {...p} type={on ? 'text' : 'password'} /><button type="button" className="eye" onClick={() => setOn(!on)} aria-label={on ? t.hide : t.show} aria-pressed={on} tabIndex={-1}>{on ? t.hide : t.show}</button></span>
+// Drop your own HD clip at public/media/login.mp4 and it plays first; the Pexels footage is the fallback.
+const V = (id) => `https://videos.pexels.com/video-files/${id}/${id}-hd_1920_1080_60fps.mp4`
+const CLIPS = ['/media/login.mp4', V(13457535), V(13457413), V(13457410)]
+const BG = 'https://images.pexels.com/photos/37354232/pexels-photo-37354232.jpeg?auto=compress&cs=tinysrgb&w=1600'
+const ICON = {
+  farmer: 'M12 21V9m0 0c0-3 2-5 5-5 0 3-2 5-5 5zm0 4c0-3-2-5-5-5 0 3 2 5 5 5z',
+  storage_owner: 'M3 20V9l9-5 9 5v11M3 20h18M9 20v-6h6v6',
+  trader: 'M4 7h16M4 12h16M4 17h10M18 15l2 2 3-4',
 }
-const Field = ({ label, error, children }) => <label className="field"><span>{label}</span>{children}{error && <em className="err-t" role="alert">{error}</em>}</label>
+const ROLES = [['farmer', 'Farmer', 'I grow and store onions'], ['storage_owner', 'Storage owner', 'I run the chal'], ['trader', 'Trader', 'I buy and sell']]
 
-export default function Auth({ t, mode, go, onAuth, lang }) {
-  const [f, setF] = useState({ name: '', age: '', phone: '', village: '', district: 'Nashik', qty: '', cap: '', lang, pass: '', pass2: '', consent: false })
-  const [lg, setLg] = useState({ phone: '', pass: '' })
-  const [step, setStep] = useState(0)
-  const [err, setErr] = useState({})
-  const [msg, setMsg] = useState('')
-  const [busy, setBusy] = useState(false)
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
-  const need = (v) => (String(v).trim() ? '' : t.eReq)
-  const rules = [
-    () => ({ name: need(f.name), age: +f.age >= 14 && +f.age <= 100 ? '' : t.eAge, phone: /^[6-9]\d{9}$/.test(f.phone) ? '' : t.ePhone }),
-    () => ({ village: need(f.village), qty: +f.qty > 0 ? '' : t.eReq, cap: +f.cap > 0 ? '' : t.eReq }),
-    () => ({ pass: /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(f.pass) ? '' : t.ePass, pass2: f.pass === f.pass2 ? '' : t.eMatch, consent: f.consent ? '' : t.eConsent }),
-  ]
-  const check = () => { const bad = Object.fromEntries(Object.entries(rules[step]()).filter(([, v]) => v)); setErr(bad); return !Object.keys(bad).length }
-
-  useEffect(() => { const id = setTimeout(() => document.querySelector('.face:not([inert]) input')?.focus(), 500); return () => clearTimeout(id) }, [mode, step])
-
-  const doLogin = async (e) => {
-    e.preventDefault(); setBusy(true); setMsg('')
-    try { onAuth(await login(lg.phone.trim(), lg.pass)) } catch { setMsg(t.eBad) }
-    setBusy(false)
-  }
-  const doSignup = async (e) => {
+export default function Auth({ mode, go, onAuth, lang }) {
+  const w = tr(lang), box = useRef()
+  const [phone, setPhone] = useState(''), [name, setName] = useState(''), [role, setRole] = useState('farmer')
+  const [sent, setSent] = useState(null), [otp, setOtp] = useState(''), [msg, setMsg] = useState(''), [wait, setWait] = useState(0), [busy, setBusy] = useState(false)
+  const signup = mode === 'signup'
+  useEffect(() => { setSent(null); setOtp(''); setMsg('') }, [mode])
+  useEffect(() => { if (!wait) return; const id = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(id) }, [wait])
+  const fail = (e) => { setMsg(e.message.replace(/^\d+ /, '')); setBusy(false) }
+  const send = () => { setBusy(true); call('/auth/otp', { phone, mode }).then((r) => { setSent(r); setOtp(''); setMsg(''); setWait(30); setBusy(false) }).catch(fail) }
+  const submit = (e) => {
     e.preventDefault()
-    if (!check()) return
-    setBusy(true); setMsg('')
-    const { pass2, consent, pass, ...p } = f
-    try { onAuth(await signup({ ...p, age: +p.age, qty: +p.qty, cap: +p.cap, password: pass })) }
-    catch (x) { setMsg(/exists/.test(x.message) ? t.eExists : x.message) }
-    setBusy(false)
+    if (busy) return
+    if (sent) { setBusy(true); return call('/auth/verify', { phone, mode, name, role, code: otp }).then(onAuth).catch(fail) }
+    if (signup && !name.trim()) return setMsg('Enter your full name.')
+    if (phone.length !== 10) return setMsg('Enter a 10-digit mobile number.')
+    send()
   }
-  const other = mode === 'login' ? 'signup' : 'login'
   return (
-    <section className="auth">
-      <div className="auth-art"><NightScene /></div>
-      <div className="auth-stage">
-        <Rings key={mode} />
-        <div className={'flip' + (mode === 'signup' ? ' is-signup' : '')}>
-          <form className="face panel" onSubmit={doLogin} inert={mode !== 'login'} noValidate>
-            <h1>{t.welcomeBack}</h1>
-            <Field label={t.phone}><input inputMode="numeric" autoComplete="tel" maxLength={10} value={lg.phone} onChange={(e) => setLg({ ...lg, phone: e.target.value.replace(/\D/g, '') })} /></Field>
-            <Field label={t.pass}><Pass t={t} autoComplete="current-password" value={lg.pass} onChange={(e) => setLg({ ...lg, pass: e.target.value })} /></Field>
-            {mode === 'login' && msg && <p className="note err" role="alert">{msg}</p>}
-            <button className="btn solid wide-btn" disabled={busy}>{t.login}</button>
-            <p className="swap">{t.noAcc} <button type="button" className="link" onClick={() => { setMsg(''); go(other) }}>{t.signup}</button></p>
-          </form>
-
-          <form className="face back panel" onSubmit={doSignup} inert={mode !== 'signup'} noValidate>
-            <h1>{t.joinH}</h1>
-            <ol className="steps">{[t.s1, t.s2, t.s3].map((s, i) => <li key={i} className={i === step ? 'on' : i < step ? 'done' : ''}><i>{i + 1}</i>{s}</li>)}</ol>
-            {step === 0 && <>
-              <Field label={t.name} error={err.name}><input autoComplete="name" value={f.name} onChange={set('name')} /></Field>
-              <div className="two">
-                <Field label={t.age} error={err.age}><input inputMode="numeric" value={f.age} onChange={set('age')} /></Field>
-                <Field label={t.phone} error={err.phone}><input inputMode="numeric" autoComplete="tel" maxLength={10} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value.replace(/\D/g, '') })} /></Field>
-              </div></>}
-            {step === 1 && <>
-              <Field label={t.village} error={err.village}><input value={f.village} onChange={set('village')} /></Field>
-              <Field label={t.district}><select value={f.district} onChange={set('district')}>{DISTRICTS.map((d) => <option key={d}>{d}</option>)}</select></Field>
-              <div className="two">
-                <Field label={t.qty} error={err.qty}><input inputMode="decimal" value={f.qty} onChange={set('qty')} /></Field>
-                <Field label={t.cap} error={err.cap}><input inputMode="decimal" value={f.cap} onChange={set('cap')} /></Field>
-              </div></>}
-            {step === 2 && <>
-              <Field label={t.langPref}><select value={f.lang} onChange={set('lang')}>{LANGS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></Field>
-              <Field label={t.pass} error={err.pass}><Pass t={t} autoComplete="new-password" value={f.pass} onChange={set('pass')} /></Field>
-              <Field label={t.pass2} error={err.pass2}><Pass t={t} autoComplete="new-password" value={f.pass2} onChange={set('pass2')} /></Field>
-              <label className="check"><input type="checkbox" checked={f.consent} onChange={set('consent')} /><span>{t.consent}</span></label>
-              {err.consent && <em className="err-t" role="alert">{err.consent}</em>}
-              <small>{t.privacy}</small></>}
-            {mode === 'signup' && msg && <p className="note err" role="alert">{msg}</p>}
-            <div className="actions nav-row">
-              {step > 0 && <button type="button" className="btn ghost" onClick={() => { setErr({}); setStep(step - 1) }}>{t.back}</button>}
-              {step < 2 ? <button type="button" className="btn solid" onClick={() => check() && setStep(step + 1)}>{t.next}</button> : <button className="btn solid" disabled={busy}>{t.create}</button>}
-            </div>
-            <p className="swap">{t.haveAcc} <button type="button" className="link" onClick={() => { setMsg(''); go(other) }}>{t.login}</button></p>
-          </form>
+    <section className="ax">
+      <aside className="ax-media">
+        <Video src={CLIPS} className="cover" label=""><Photo slot="login" src={BG} className="ax-photo" alt="" /></Video>
+        <div className="ax-shade" />
+        <div className="ax-copy">
+          <span className="ax-eyebrow">OnioRakshak</span>
+          <h2>{w('Protect every quintal.')}</h2>
+          <p>{w('Live storehouse monitoring, shelf-life insight and device control for onion growers.')}</p>
         </div>
-        <small className="demo">{t.demo}</small>
+      </aside>
+      <div className="ax-pane">
+        <form className="ax-card" onSubmit={submit} noValidate key={mode + !!sent}>
+          <ol className="ax-steps" aria-hidden="true"><li className="on">{w('Details')}</li><li className={sent ? 'on' : ''}>{w('Verify')}</li></ol>
+          <h1>{w(sent ? 'Enter your code' : signup ? 'Create your account' : 'Welcome back')}</h1>
+          {!sent ? <>
+            <p className="ax-sub">{w('We will text a one-time code to verify your number.')}</p>
+            {signup && <label className="ax-f"><span>{w('Full name')}</span><input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>}
+            <label className="ax-f"><span>{w('Mobile number')}</span>
+              <div className="ax-tel"><b>+91</b><input inputMode="numeric" autoComplete="tel-national" maxLength={10} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} /></div>
+            </label>
+            {signup && <fieldset className="ax-roles"><legend>{w('Choose your role')}</legend>
+              {ROLES.map(([v, n, d]) => (
+                <button type="button" key={v} role="radio" aria-checked={role === v} onClick={() => setRole(v)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICON[v]} /></svg><b>{w(n)}</b><small>{w(d)}</small>
+                </button>))}
+            </fieldset>}
+          </> : <>
+            <p className="ax-sub">{w('We sent a code to +91 {n}', phone)}</p>
+            {sent.demo_code && <p className="ax-demo">{w('Demo code')}: <b>{sent.demo_code}</b></p>}
+            <div className="ax-otp" onClick={() => box.current?.focus()}>
+              {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className={otp.length === i ? 'cur' : ''}>{otp[i] || ''}</span>)}
+              <input ref={box} autoFocus aria-label={w('6-digit code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} />
+            </div>
+          </>}
+          {msg && <p className="ax-err" role="alert">{w(msg)}</p>}
+          <button className="btn solid ax-go" disabled={busy || (sent && otp.length < 6)}>{w(sent ? 'Verify and continue' : 'Send code')}</button>
+          {sent && <p className="ax-row"><button type="button" className="link" disabled={wait > 0 || busy} onClick={send}>{w(wait ? 'Resend in {n}s' : 'Resend code', wait)}</button><button type="button" className="link" onClick={() => setSent(null)}>{w('Change number')}</button></p>}
+          <p className="ax-row"><button type="button" className="link" onClick={() => go(signup ? 'login' : 'signup')}>{w(signup ? 'Have an account? Log in' : 'New here? Sign up')}</button></p>
+        </form>
       </div>
     </section>
   )
