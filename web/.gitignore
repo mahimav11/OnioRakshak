@@ -4,3 +4,10 @@ dist/
 .env.*
 !.env.example
 *.local
+server/onio.db
+server/.env
+ 
+__pycache__/ 
+.pytest_cache/ 
+*.pyc 
+.venv/ 
